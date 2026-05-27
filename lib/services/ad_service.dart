@@ -1,145 +1,126 @@
 import 'dart:async';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:startapp_sdk/startapp.dart';
+import 'storage_service.dart';
 
+/// Wraps Start.io rewarded video ads.
+/// - Auto-shows every 40 s (background timer).
+/// - [showRewardedAd] lets screens manually trigger an ad and await the result.
 class AdService {
   static AdService? _instance;
   static AdService get instance => _instance ??= AdService._();
   AdService._();
 
-  // ─── Ad Unit IDs ───────────────────────────────────────────────
-  static const String _rewardedAdUnitId =
-      'ca-app-pub-9755093615040362/7217622023';
-  static const String _bannerAdUnitId =
-      'ca-app-pub-9755093615040362/1069649094';
-  static const String _interstitialAdUnitId =
-      'ca-app-pub-9755093615040362/6720694934';
+  static const _intervalSeconds = 40;
 
-  RewardedAd? _rewardedAd;
-  BannerAd? _bannerAd;
-  InterstitialAd? _interstitialAd;
-  bool _isBannerAdLoaded = false;
+  final _sdk = StartAppSdk();
+
+  StartAppRewardedVideoAd? _ad;
+  Timer? _timer;
+
+  // Set to true while a manual show is in progress — blocks background timer.
+  bool _manualShowInProgress = false;
+
+  // Completer resolved by callbacks after a manual show.
+  Completer<bool>? _manualCompleter;
+
+  // Tracks whether onVideoCompleted fired before onAdHidden.
+  bool _videoCompleted = false;
 
   // ─── Init ──────────────────────────────────────────────────────
   Future<void> init() async {
-    MobileAds.instance.updateRequestConfiguration(
-      RequestConfiguration(
-        testDeviceIds: ['AB1F3CFD8D78B06344825FC64B1F7285'],
-      ),
-    );
-    await MobileAds.instance.initialize();
-    loadRewardedAd();
-    loadBannerAd();
-    loadInterstitialAd();
-  }
-
-  // ─── Rewarded Ad ───────────────────────────────────────────────
-  void loadRewardedAd() {
-    RewardedAd.load(
-      adUnitId: _rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) => _rewardedAd = ad,
-        onAdFailedToLoad: (_) {
-          _rewardedAd = null;
-          Future.delayed(const Duration(seconds: 30), loadRewardedAd);
-        },
-      ),
+    _load();
+    _timer = Timer.periodic(
+      const Duration(seconds: _intervalSeconds),
+      (_) => _showBackground(),
     );
   }
 
-  bool get isRewardedAdReady => _rewardedAd != null;
+  // ─── Load ──────────────────────────────────────────────────────
+  void _load() {
+    if (StorageService.instance.isVip) return;
 
+    _sdk.loadRewardedVideoAd(
+      // Called when the video finishes playing (before the ad closes).
+      onVideoCompleted: () {
+        _videoCompleted = true;
+      },
+      // Called when the ad closes (after show).
+      onAdHidden: () {
+        final rewarded = _videoCompleted;
+        _videoCompleted = false;
+        _ad?.dispose();
+        _ad = null;
+
+        if (_manualShowInProgress) {
+          _manualShowInProgress = false;
+          _manualCompleter?.complete(rewarded);
+          _manualCompleter = null;
+        }
+
+        _load(); // preload next ad
+      },
+      // Called when the ad fails to display after show() is called.
+      onAdNotDisplayed: () {
+        _videoCompleted = false;
+        _ad?.dispose();
+        _ad = null;
+
+        if (_manualShowInProgress) {
+          _manualShowInProgress = false;
+          _manualCompleter?.complete(false);
+          _manualCompleter = null;
+        }
+
+        _load();
+      },
+    ).then((ad) {
+      _ad = ad;
+    }).onError<StartAppException>((e, _) {
+      Future.delayed(const Duration(seconds: 30), _load);
+    }).onError((_, __) {
+      Future.delayed(const Duration(seconds: 30), _load);
+    });
+  }
+
+  // ─── Background auto-show ──────────────────────────────────────
+  void _showBackground() {
+    if (StorageService.instance.isVip) return;
+    if (_manualShowInProgress) return; // never interrupt a manual show
+    final ad = _ad;
+    if (ad == null) return;
+    _ad = null;
+    ad.show();
+    // Background shows don't need reward tracking — callbacks still fire
+    // and _load() is called from onAdHidden/onAdNotDisplayed.
+  }
+
+  // ─── Manual show ───────────────────────────────────────────────
+  bool get isRewardedAdReady => _ad != null && !_manualShowInProgress;
+
+  /// Shows the loaded ad and returns true if the user watched the full video.
   Future<bool> showRewardedAd() async {
-    if (_rewardedAd == null) return false;
+    if (StorageService.instance.isVip) return false;
 
-    final ad = _rewardedAd!;
-    _rewardedAd = null;
+    final ad = _ad;
+    if (ad == null) return false;
 
-    final completer = Completer<bool>();
-    bool rewarded = false;
+    // Mark manual show in progress BEFORE calling show() so the background
+    // timer cannot steal the ad and callbacks know to resolve the completer.
+    _manualShowInProgress = true;
+    _manualCompleter = Completer<bool>();
+    _videoCompleted = false;
+    _ad = null;
 
-    ad.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        ad.dispose();
-        loadRewardedAd();
-        if (!completer.isCompleted) completer.complete(rewarded);
-      },
-      onAdFailedToShowFullScreenContent: (ad, error) {
-        ad.dispose();
-        loadRewardedAd();
-        if (!completer.isCompleted) completer.complete(false);
-      },
-    );
-
-    await ad.show(
-      onUserEarnedReward: (_, __) => rewarded = true,
-    );
-
-    return completer.future;
-  }
-
-  // ─── Banner Ad ────────────────────────────────────────────────
-  void loadBannerAd() {
-    _bannerAd?.dispose();
-    _bannerAd = BannerAd(
-      adUnitId: _bannerAdUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) => _isBannerAdLoaded = true,
-        onAdFailedToLoad: (ad, _) {
-          ad.dispose();
-          _bannerAd = null;
-          _isBannerAdLoaded = false;
-        },
-      ),
-    )..load();
-  }
-
-  bool get isBannerAdReady => _isBannerAdLoaded && _bannerAd != null;
-  BannerAd? get bannerAd => _bannerAd;
-
-  // ─── Interstitial ─────────────────────────────────────────────
-  void loadInterstitialAd() {
-    InterstitialAd.load(
-      adUnitId: _interstitialAdUnitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) => _interstitialAd = ad,
-        onAdFailedToLoad: (_) => _interstitialAd = null,
-      ),
-    );
-  }
-
-  Future<void> showInterstitialAd() async {
-    if (_interstitialAd == null) return;
-
-    final ad = _interstitialAd!;
-    _interstitialAd = null;
-
-    final completer = Completer<void>();
-
-    ad.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        ad.dispose();
-        loadInterstitialAd();
-        if (!completer.isCompleted) completer.complete();
-      },
-      onAdFailedToShowFullScreenContent: (ad, _) {
-        ad.dispose();
-        loadInterstitialAd();
-        if (!completer.isCompleted) completer.complete();
-      },
-    );
-
+    // show() triggers the ad display; result comes via onAdHidden / onAdNotDisplayed.
     await ad.show();
-    return completer.future;
+
+    // Wait for the callback to resolve the completer.
+    return _manualCompleter!.future;
   }
 
-  // ─── Dispose ──────────────────────────────────────────────────
+  // ─── Dispose ───────────────────────────────────────────────────
   void dispose() {
-    _rewardedAd?.dispose();
-    _bannerAd?.dispose();
-    _interstitialAd?.dispose();
+    _timer?.cancel();
+    _ad?.dispose();
   }
 }

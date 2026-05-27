@@ -581,14 +581,6 @@ class _EarnTabState extends State<_EarnTab> {
 
   Future<void> _watchAd() async {
     if (_loading) return;
-    if (!AdService.instance.isRewardedAdReady) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Ad not ready yet, try again in a moment!',
-            style: GoogleFonts.nunito()),
-        backgroundColor: AppTheme.danger,
-      ));
-      return;
-    }
     setState(() => _loading = true);
     final rewarded = await AdService.instance.showRewardedAd();
     if (rewarded) {
@@ -599,6 +591,14 @@ class _EarnTabState extends State<_EarnTab> {
           content: Text('+${AppConstants.coinsPerAd} coins earned! 🪙',
               style: GoogleFonts.nunito()),
           backgroundColor: AppTheme.success,
+        ));
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Ad not ready, try again in a moment!',
+              style: GoogleFonts.nunito()),
+          backgroundColor: AppTheme.danger,
         ));
       }
     }

@@ -9,13 +9,11 @@ import 'theme/app_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock to portrait
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
-  // Init services
   await StorageService.instance.init();
-  await AdService.instance.init();
   await IAPService.instance.init();
+  await AdService.instance.init();
 
   runApp(const SnakeMunchiesApp());
 }
@@ -33,4 +31,3 @@ class SnakeMunchiesApp extends StatelessWidget {
     );
   }
 }
-

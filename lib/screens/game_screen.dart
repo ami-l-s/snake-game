@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:startapp_sdk/startapp.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../game/game_controller.dart' as game;   // ✅ alias to avoid conflicts
 import '../models/game_models.dart';
@@ -23,6 +23,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late game.GameController _controller;   // ✅ alias
+  StartAppBannerAd? _bannerAd;
   bool _showReviveDialog = false;
 
   @override
@@ -39,6 +40,7 @@ class _GameScreenState extends State<GameScreen> {
       orElse: () => allSkins.first,
     );
     _controller.setSkin(skin);
+    _loadGameBanner();
   }
 
   void _onGameStateChanged() {
@@ -74,33 +76,10 @@ class _GameScreenState extends State<GameScreen> {
   Future<void> _handleWatchAdForCoins() async {
     Navigator.of(context).pop();
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 12),
-                Text('Loading ad…'),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-
     final rewarded = await AdService.instance.showRewardedAd();
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
 
     if (rewarded) {
       _controller.addCoins(2);
-      _showStatus('Ad watched! +2 coins added', color: AppTheme.success);
-
       if (mounted) {
         showDialog(
           context: context,
@@ -159,93 +138,51 @@ class _GameScreenState extends State<GameScreen> {
     _controller.startGame();
   }
 
+  void _loadGameBanner() {
+    if (StorageService.instance.isVip) return;
+
+    StartAppSdk().loadBannerAd(
+      StartAppBannerType.BANNER,
+      onAdImpression: () {
+        if (mounted) {
+          _showStatus('Banner ad displayed.', color: AppTheme.secondary);
+        }
+      },
+      onAdClicked: () {
+        if (mounted) {
+          _showStatus('Thanks for checking the banner ad!', color: AppTheme.success);
+        }
+      },
+    ).then((ad) {
+      if (!mounted) {
+        ad.dispose();
+        return;
+      }
+      setState(() => _bannerAd = ad);
+    }).onError((_, __) {
+      Future.delayed(const Duration(seconds: 30), _loadGameBanner);
+    });
+  }
+
   Future<void> _handlePlayPressed() async {
     if (!AdService.instance.isRewardedAdReady) {
-      // Ad not available; allow offline play without waiting.
-      _showStatus('No ad available — starting game offline', color: AppTheme.secondary);
       _controller.startGame();
       return;
     }
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 12),
-                Text('Loading ad…'),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-
     final rewarded = await AdService.instance.showRewardedAd();
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
 
     if (rewarded) {
       _controller.addCoins(2);
       _showStatus('Ad watched! +2 coins added', color: AppTheme.success);
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          barrierColor: Colors.black54,
-          builder: (_) => Center(
-            child: GestureDetector(
-              onTap: () {
-                Navigator.of(context).pop();
-                _controller.startGame();
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-                decoration: BoxDecoration(
-                  color: AppTheme.success,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('🪙', style: TextStyle(fontSize: 48)),
-                  const SizedBox(height: 8),
-                  Text(
-                    '+2 Coins Added!',
-                    style: GoogleFonts.nunito(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap to start game',
-                    style: GoogleFonts.nunito(
-                      fontSize: 16,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        );
-      }
-    } else {
-      // If ad failed, let user play anyway (offline fallback) and notify.
-      _showStatus('Unable to load ad — starting game offline', color: AppTheme.secondary);
-      _controller.startGame();
     }
+
+    if (mounted) _controller.startGame();
   }
 
   @override
   void dispose() {
+    _bannerAd?.dispose();
     _controller.removeListener(_onGameStateChanged);
     _controller.dispose();
     super.dispose();
@@ -298,13 +235,29 @@ class _GameScreenState extends State<GameScreen> {
                   DPadControls(controller: _controller),
                 const SizedBox(height: 8),
                 _BottomBar(controller: _controller),
-                if (!StorageService.instance.isVip &&
-                    AdService.instance.isBannerAdReady)
-                  SizedBox(
-                    height:
-                        AdService.instance.bannerAd!.size.height.toDouble(),
-                    child: AdWidget(ad: AdService.instance.bannerAd!),
-                  ),
+                if (!StorageService.instance.isVip) ...[
+                  const SizedBox(height: 12),
+                  _bannerAd != null
+                      ? SizedBox(
+                          height: _bannerAd!.height ?? 50,
+                          child: StartAppBanner(_bannerAd!),
+                        )
+                      : Container(
+                          height: 60,
+                          margin: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Loading banner ad...',
+                            style: GoogleFonts.nunito(
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                ],
               ],
             ),
           ),

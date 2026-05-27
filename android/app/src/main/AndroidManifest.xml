@@ -26,25 +26,24 @@
             </intent-filter>
         </activity>
 
-        <!-- AdMob App ID -->
+        <!-- Start.io App ID -->
         <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-9755093615040362~8722275387"/>
+            android:name="com.startapp.sdk.APPLICATION_ID"
+            android:value="204494498"/>
 
-        <!-- Delays app measurement (GDPR compliance) -->
+        <!-- Disable return and splash ads, only rewarded -->
         <meta-data
-            android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT"
-            android:value="true"/>
+            android:name="com.startapp.sdk.RETURN_ADS_ENABLED"
+            android:value="false"/>
 
-        <!-- ✅ ADDED: Fixes the ServiceBindIntentUtils warning -->
-        <meta-data
-            android:name="com.google.android.gms.ads.flag.OPTIMIZE_INITIALIZATION"
-            android:value="true"/>
-
-        <!-- ✅ ADDED: Speeds up ad loading -->
-        <meta-data
-            android:name="com.google.android.gms.ads.flag.OPTIMIZE_AD_LOADING"
-            android:value="true"/>
+        <provider
+            android:authorities="com.startapp.flutter.sdk.${applicationId}"
+            android:name="com.startapp.flutter.sdk.StartAppFlutterHelper"
+            android:exported="false">
+            <meta-data
+                android:name="com.startapp.sdk.SPLASH_ADS_ENABLED"
+                android:value="false"/>
+        </provider>
 
         <meta-data
             android:name="flutterEmbedding"
