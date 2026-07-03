@@ -1,16 +1,18 @@
 // lib/screens/game_screen.dart
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../game/game_controller.dart' as game;   // ✅ alias to avoid conflicts
+import '../game/game_controller.dart' as game;
 import '../models/game_models.dart';
 import '../services/ad_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/game_board.dart';
 import '../widgets/game_hud.dart';
+import '../widgets/banner_ad_widget.dart';
 import 'shop_screen.dart';
 
 // ========== MAIN GAME SCREEN ==========
@@ -22,27 +24,34 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late game.GameController _controller;   // ✅ alias
+  late game.GameController _controller;
   bool _showReviveDialog = false;
+  final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setPreferredOrientations([]);
 
     _controller = game.GameController();
     _controller.addListener(_onGameStateChanged);
 
     final skinId = StorageService.instance.selectedSkin;
-    final skin = allSkins.firstWhere(   // ✅ alias
+    final skin = allSkins.firstWhere(
       (s) => s.id == skinId,
       orElse: () => allSkins.first,
     );
     _controller.setSkin(skin);
+
+    _loadRewardedAd();
+  }
+
+  void _loadRewardedAd() {
+    AdService.instance.loadRewardedAd();
   }
 
   void _onGameStateChanged() {
-    if (_controller.gameState == GameState.gameOver && !_showReviveDialog) { // ✅ alias
+    if (_controller.gameState == GameState.gameOver && !_showReviveDialog) {
       setState(() => _showReviveDialog = true);
       _showGameOverScreen();
     }
@@ -60,6 +69,10 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     ).then((_) => setState(() => _showReviveDialog = false));
+    // Show interstitial after the game over screen is up
+    Future.delayed(const Duration(milliseconds: 500), () {
+      AdService.instance.showInterstitialAd();
+    });
   }
 
   void _showStatus(String message, {Color? color}) {
@@ -71,9 +84,7 @@ class _GameScreenState extends State<GameScreen> {
     ));
   }
 
-  Future<void> _handleWatchAdForCoins() async {
-    Navigator.of(context).pop();
-
+  void _showLoadingDialog() {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -93,28 +104,54 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
+  }
+
+  void _dismissLoadingDialog() {
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+  }
+
+  Future<void> _handleWatchAdForCoins() async {
+    Navigator.of(context).pop(); // Close game over dialog
+
+    // If ad not ready, try loading and wait briefly
+    if (!AdService.instance.isRewardedAdReady) {
+      _showStatus('Loading ad, please wait...', color: AppTheme.secondary);
+      _loadRewardedAd();
+      await Future.delayed(const Duration(seconds: 3));
+    }
+
+    // Still not ready — bail out
+    if (!AdService.instance.isRewardedAdReady) {
+      _showStatus('No ad available right now. Try again later.', color: AppTheme.danger);
+      if (mounted) _showGameOverScreen();
+      return;
+    }
+
+    if (!mounted) return;
+    _showLoadingDialog();
 
     final rewarded = await AdService.instance.showRewardedAd();
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    _loadRewardedAd(); // Reload immediately for next use
+    _dismissLoadingDialog();
 
     if (rewarded) {
+      // Add coins and ensure they're saved
       _controller.addCoins(2);
-      _showStatus('Ad watched! +2 coins added', color: AppTheme.success);
-
+      
+      // Force UI update
       if (mounted) {
-        showDialog(
+        setState(() {});
+        
+        // Show success dialog
+        await showDialog(
           context: context,
           barrierDismissible: false,
           barrierColor: Colors.black54,
           builder: (_) => Center(
             child: GestureDetector(
-              onTap: () {
-                Navigator.of(context).pop();
-                _showGameOverScreen();
-              },
+              onTap: () => Navigator.of(context).pop(),
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
                 decoration: BoxDecoration(
                   color: AppTheme.success,
                   borderRadius: BorderRadius.circular(20),
@@ -130,11 +167,17 @@ class _GameScreenState extends State<GameScreen> {
                       color: Colors.white,
                     ),
                   ),
+                  Text(
+                    'Total: ${StorageService.instance.coins} coins',
+                    style: GoogleFonts.nunito(
+                      fontSize: 14, 
+                      color: Colors.white70,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'Tap to continue',
-                    style:
-                        GoogleFonts.nunito(fontSize: 14, color: Colors.white70),
+                    style: GoogleFonts.nunito(fontSize: 14, color: Colors.white70),
                   ),
                 ]),
               ),
@@ -143,109 +186,48 @@ class _GameScreenState extends State<GameScreen> {
         );
       }
     } else {
-      if (mounted) {
-        _showStatus('No ad available — try again later', color: AppTheme.danger);
-        _showGameOverScreen();
-      }
+      _showStatus('Ad failed to show. Please try again.', color: AppTheme.danger);
     }
+
+    // Always return to game over screen
+    if (mounted) _showGameOverScreen();
   }
 
   void _handleRestart() {
     Navigator.of(context).pop();
     _controller.saveStats();
-    if (_controller.gameState == GameState.paused) {  // ✅ alias
+    if (_controller.gameState == GameState.paused) {
       _controller.togglePause();
     }
     _controller.startGame();
   }
 
   Future<void> _handlePlayPressed() async {
-    if (!AdService.instance.isRewardedAdReady) {
-      // Ad not available; allow offline play without waiting.
-      _showStatus('No ad available — starting game offline', color: AppTheme.secondary);
-      _controller.startGame();
-      return;
-    }
+    _controller.startGame();
+  }
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: Center(
-          child: Card(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 12),
-                Text('Loading ad…'),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final rewarded = await AdService.instance.showRewardedAd();
-    if (mounted) Navigator.of(context, rootNavigator: true).pop();
-
-    if (rewarded) {
-      _controller.addCoins(2);
-      _showStatus('Ad watched! +2 coins added', color: AppTheme.success);
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          barrierColor: Colors.black54,
-          builder: (_) => Center(
-            child: GestureDetector(
-              onTap: () {
-                Navigator.of(context).pop();
-                _controller.startGame();
-              },
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-                decoration: BoxDecoration(
-                  color: AppTheme.success,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Text('🪙', style: TextStyle(fontSize: 48)),
-                  const SizedBox(height: 8),
-                  Text(
-                    '+2 Coins Added!',
-                    style: GoogleFonts.nunito(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tap to start game',
-                    style: GoogleFonts.nunito(
-                      fontSize: 16,
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        );
+  void _handleKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent) return;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.keyW) {
+      _controller.changeDirection(Direction.up);
+    } else if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) {
+      _controller.changeDirection(Direction.down);
+    } else if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) {
+      _controller.changeDirection(Direction.left);
+    } else if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) {
+      _controller.changeDirection(Direction.right);
+    } else if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.escape) {
+      if (_controller.gameState == GameState.playing ||
+          _controller.gameState == GameState.paused) {
+        _controller.togglePause();
       }
-    } else {
-      // If ad failed, let user play anyway (offline fallback) and notify.
-      _showStatus('Unable to load ad — starting game offline', color: AppTheme.secondary);
-      _controller.startGame();
     }
   }
 
   @override
   void dispose() {
+    _focusNode.dispose();
     _controller.removeListener(_onGameStateChanged);
     _controller.dispose();
     super.dispose();
@@ -256,56 +238,55 @@ class _GameScreenState extends State<GameScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: SafeArea(
-        child: GestureDetector(
-          onVerticalDragUpdate: (details) {
-            if (details.delta.dy > 0) {
-              _controller.changeDirection(Direction.down);   // ✅ alias
-            } else {
-              _controller.changeDirection(Direction.up);
-            }
-          },
-          onHorizontalDragUpdate: (details) {
-            if (details.delta.dx > 0) {
-              _controller.changeDirection(Direction.right);
-            } else {
-              _controller.changeDirection(Direction.left);
-            }
-          },
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, _) => Column(
-              children: [
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: GameHUD(controller: _controller),
-                ),
-                PowerUpBadges(controller: _controller),
-                const SizedBox(height: 4),
-                PowerUpToast(message: _controller.activePowerUpMessage),
-                const SizedBox(height: 4),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: _controller.gameState == GameState.idle  // ✅ alias
-                        ? _StartScreen(onStart: _handlePlayPressed)
-                        : GameBoard(controller: _controller),
+        child: KeyboardListener(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: GestureDetector(
+            onVerticalDragUpdate: (details) {
+              if (details.delta.dy > 0) {
+                _controller.changeDirection(Direction.down);
+              } else {
+                _controller.changeDirection(Direction.up);
+              }
+            },
+            onHorizontalDragUpdate: (details) {
+              if (details.delta.dx > 0) {
+                _controller.changeDirection(Direction.right);
+              } else {
+                _controller.changeDirection(Direction.left);
+              }
+            },
+            child: AnimatedBuilder(
+              animation: _controller,
+              builder: (context, _) => Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    child: GameHUD(controller: _controller),
                   ),
-                ),
-                const SizedBox(height: 12),
-                if (_controller.gameState == GameState.playing ||    // ✅ alias
-                    _controller.gameState == GameState.paused)
-                  DPadControls(controller: _controller),
-                const SizedBox(height: 8),
-                _BottomBar(controller: _controller),
-                if (!StorageService.instance.isVip &&
-                    AdService.instance.isBannerAdReady)
-                  SizedBox(
-                    height:
-                        AdService.instance.bannerAd!.size.height.toDouble(),
-                    child: AdWidget(ad: AdService.instance.bannerAd!),
+                  PowerUpBadges(controller: _controller),
+                  const SizedBox(height: 4),
+                  PowerUpToast(message: _controller.activePowerUpMessage),
+                  const SizedBox(height: 4),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: _controller.gameState == GameState.idle
+                          ? _StartScreen(onStart: _handlePlayPressed)
+                          : GameBoard(controller: _controller),
+                    ),
                   ),
-              ],
+                  const SizedBox(height: 12),
+                  if (_controller.gameState == GameState.playing ||
+                      _controller.gameState == GameState.paused)
+                    DPadControls(controller: _controller),
+                  const SizedBox(height: 8),
+                  _BottomBar(controller: _controller),
+                  if (!kIsWeb && !StorageService.instance.isVip)
+                    const _BannerAdSlot(),
+                ],
+              ),
             ),
           ),
         ),
@@ -316,7 +297,7 @@ class _GameScreenState extends State<GameScreen> {
 
 // ========== POWER-UP BADGES ==========
 class PowerUpBadges extends StatelessWidget {
-  final game.GameController controller;   // ✅ alias
+  final game.GameController controller;
   const PowerUpBadges({super.key, required this.controller});
 
   @override
@@ -349,7 +330,7 @@ class PowerUpToast extends StatelessWidget {
 
 // ========== D-PAD CONTROLS ==========
 class DPadControls extends StatelessWidget {
-  final game.GameController controller;   // ✅ alias
+  final game.GameController controller;
   const DPadControls({super.key, required this.controller});
 
   @override
@@ -364,7 +345,7 @@ class DPadControls extends StatelessWidget {
             top: 0,
             child: _ctrlButton(
               Icons.arrow_upward,
-              () => controller.changeDirection(Direction.up),   // ✅ alias
+              () => controller.changeDirection(Direction.up),
             ),
           ),
           Positioned(
@@ -419,6 +400,75 @@ class _StartScreen extends StatelessWidget {
     }
   }
 
+  void _showTutorial(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: AppTheme.cardBg,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Text(
+                  '📖 How to Play',
+                  style: GoogleFonts.nunito(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              _TutorialRow(icon: '🎯', text: 'Eat fruit to grow and score points'),
+              _TutorialRow(icon: '💀', text: 'Avoid walls and your own tail'),
+              _TutorialRow(icon: '⭐', text: 'Golden fruit = 10 points!'),
+              _TutorialRow(icon: '🍕', text: 'Bonus fruit = 3 points'),
+              const SizedBox(height: 16),
+              Text(
+                'Controls',
+                style: GoogleFonts.nunito(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _TutorialRow(icon: '⌨️', text: 'Arrow Keys or WASD to move'),
+              _TutorialRow(icon: '⏸️', text: 'Space or Esc to pause'),
+              _TutorialRow(icon: '🕹️', text: 'D-Pad buttons on screen'),
+              _TutorialRow(icon: '👆', text: 'Swipe on touchscreen'),
+              const SizedBox(height: 20),
+              Center(
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                  child: Text(
+                    'Got it!',
+                    style: GoogleFonts.nunito(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Center(
@@ -437,19 +487,16 @@ class _StartScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Swipe or use D-Pad to move',
-            style:
-                GoogleFonts.nunito(fontSize: 14, color: AppTheme.textSecondary),
+            'Swipe, D-Pad, WASD or Arrow Keys to move',
+            style: GoogleFonts.nunito(fontSize: 14, color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 32),
           ElevatedButton(
             onPressed: onStart,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primary,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 48, vertical: 16),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30)),
+              padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
             ),
             child: Text(
               'Play! 🎮',
@@ -460,11 +507,27 @@ class _StartScreen extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => _showTutorial(context),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: AppTheme.primary.withValues(alpha: 0.6)),
+              padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+            ),
+            child: Text(
+              'How to Play 📖',
+              style: GoogleFonts.nunito(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.primary,
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           Text(
             'by ${AppConstants.companyName}',
-            style:
-                GoogleFonts.nunito(fontSize: 12, color: AppTheme.textSecondary),
+            style: GoogleFonts.nunito(fontSize: 12, color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 12),
           GestureDetector(
@@ -498,9 +561,37 @@ class _StartScreen extends StatelessWidget {
   }
 }
 
+class _TutorialRow extends StatelessWidget {
+  final String icon;
+  final String text;
+  const _TutorialRow({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(icon, style: const TextStyle(fontSize: 18)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: GoogleFonts.nunito(
+                fontSize: 14,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ─── Game Over Screen ─────────────────────────────────────────────────────────
 class _GameOverScreen extends StatelessWidget {
-  final game.GameController controller;   // ✅ alias
+  final game.GameController controller;
   final VoidCallback onWatchAdForCoins;
   final VoidCallback onRestart;
 
@@ -538,6 +629,11 @@ class _GameOverScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Banner Ad
+              const BannerAdWidget(
+                margin: EdgeInsets.only(bottom: 16),
+              ),
+              
               Text(
                 controller.isNewHighScore ? '🏆' : '😵',
                 style: const TextStyle(fontSize: 56),
@@ -558,18 +654,20 @@ class _GameOverScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   _StatBox(
-                      label: 'Score',
-                      value: '${controller.score}',
-                      color: AppTheme.primary),
+                    label: 'Score',
+                    value: '${controller.score}',
+                    color: AppTheme.primary,
+                  ),
                   _StatBox(
                     label: 'Best',
                     value: '${StorageService.instance.highScore}',
                     color: AppTheme.accent,
                   ),
                   _StatBox(
-                      label: 'Coins',
-                      value: '🪙 ${controller.coins}',
-                      color: AppTheme.success),
+                    label: 'Coins',
+                    value: '🪙 ${controller.coins}',
+                    color: AppTheme.success,
+                  ),
                 ],
               ),
               const SizedBox(height: 24),
@@ -599,18 +697,27 @@ class _GameOverScreen extends StatelessWidget {
 class _StatBox extends StatelessWidget {
   final String label, value;
   final Color color;
-  const _StatBox(
-      {required this.label, required this.value, required this.color});
+  const _StatBox({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Column(children: [
-      Text(value,
-          style: GoogleFonts.nunito(
-              fontSize: 18, fontWeight: FontWeight.w900, color: color)),
-      Text(label,
-          style:
-              GoogleFonts.nunito(fontSize: 11, color: AppTheme.textSecondary)),
+      Text(
+        value,
+        style: GoogleFonts.nunito(
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+          color: color,
+        ),
+      ),
+      Text(
+        label,
+        style: GoogleFonts.nunito(fontSize: 11, color: AppTheme.textSecondary),
+      ),
     ]);
   }
 }
@@ -635,23 +742,28 @@ class _GOButton extends StatelessWidget {
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-        decoration:
-            BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(16)),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(emoji, style: const TextStyle(fontSize: 20)),
             const SizedBox(width: 10),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label,
-                  style: GoogleFonts.nunito(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white)),
-              Text(subtitle,
-                  style: GoogleFonts.nunito(
-                      fontSize: 11,
-                      color: Colors.white.withValues(alpha: 0.8))),
+              Text(
+                label,
+                style: GoogleFonts.nunito(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: GoogleFonts.nunito(
+                  fontSize: 11,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ),
             ]),
           ],
         ),
@@ -662,11 +774,11 @@ class _GOButton extends StatelessWidget {
 
 // ─── Bottom Bar ───────────────────────────────────────────────────────────────
 class _BottomBar extends StatelessWidget {
-  final game.GameController controller;   // ✅ alias
+  final game.GameController controller;
   const _BottomBar({required this.controller});
 
   void _navigateWithPause(BuildContext context, Widget screen) {
-    final wasPlaying = controller.gameState == GameState.playing;   // ✅ alias
+    final wasPlaying = controller.gameState == GameState.playing;
     if (wasPlaying) controller.togglePause();
 
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen)).then((_) {
@@ -721,13 +833,52 @@ class _BottomBar extends StatelessWidget {
   }
 }
 
+// ─── Banner Ad Slot ───────────────────────────────────────────────────────────
+// Always keeps banner ad active and reloading if it fails
+class _BannerAdSlot extends StatefulWidget {
+  const _BannerAdSlot();
+
+  @override
+  State<_BannerAdSlot> createState() => _BannerAdSlotState();
+}
+
+class _BannerAdSlotState extends State<_BannerAdSlot> {
+  late Timer _reloadTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep banner ad always loaded and ready
+    _reloadTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (mounted && !AdService.instance.isBannerAdReady) {
+        AdService.instance.loadBannerAd();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _reloadTimer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AdService.instance.isBannerAdReady) return const SizedBox.shrink();
+    return const BannerAdWidget();
+  }
+}
+
 class _BarButton extends StatelessWidget {
   final String icon;
   final String label;
   final VoidCallback onTap;
 
-  const _BarButton(
-      {required this.icon, required this.label, required this.onTap});
+  const _BarButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -736,17 +887,22 @@ class _BarButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
         decoration: BoxDecoration(
-            color: AppTheme.cardBg, borderRadius: BorderRadius.circular(12)),
+          color: AppTheme.cardBg,
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(icon, style: const TextStyle(fontSize: 16)),
             const SizedBox(width: 6),
-            Text(label,
-                style: GoogleFonts.nunito(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.textPrimary)),
+            Text(
+              label,
+              style: GoogleFonts.nunito(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppTheme.textPrimary,
+              ),
+            ),
           ],
         ),
       ),

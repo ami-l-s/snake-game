@@ -9,8 +9,8 @@ import 'theme/app_theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Lock to portrait
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  // Allow all orientations (supports PC/desktop and landscape)
+  await SystemChrome.setPreferredOrientations([]);
 
   // Init services
   await StorageService.instance.init();

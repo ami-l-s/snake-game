@@ -7,6 +7,7 @@ import '../services/ad_service.dart';
 import '../services/iap_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/banner_ad_widget.dart';
 
 class ShopScreen extends StatefulWidget {
   final GameController controller;
@@ -37,6 +38,7 @@ class _ShopScreenState extends State<ShopScreen>
     if (widget.startOnSkins) initial = 1;
     if (widget.startOnEarn) initial = 2;
     _tabController = TabController(length: 4, vsync: this, initialIndex: initial);
+    AdService.instance.loadRewardedAd();
   }
 
   @override
@@ -100,6 +102,11 @@ class _VIPTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Banner Ad
+          const BannerAdWidget(
+            margin: EdgeInsets.only(bottom: 16),
+          ),
+          
           // Coin balance
           Container(
             padding: const EdgeInsets.all(16),
@@ -339,6 +346,11 @@ class _SkinsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        // Banner Ad
+        const BannerAdWidget(
+          margin: EdgeInsets.only(bottom: 16),
+        ),
+        
         _skinSection(context, '🆓 Free', free),
         const SizedBox(height: 8),
         _skinSection(context, '📺 Watch Ads to Unlock', adSkins),
@@ -581,27 +593,51 @@ class _EarnTabState extends State<_EarnTab> {
 
   Future<void> _watchAd() async {
     if (_loading) return;
+    setState(() => _loading = true);
+
     if (!AdService.instance.isRewardedAdReady) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Ad not ready yet, try again in a moment!',
-            style: GoogleFonts.nunito()),
-        backgroundColor: AppTheme.danger,
-      ));
+      AdService.instance.loadRewardedAd();
+      await Future.delayed(const Duration(seconds: 2));
+    }
+
+    if (!AdService.instance.isRewardedAdReady) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Ad not ready yet, try again in a moment!',
+              style: GoogleFonts.nunito()),
+          backgroundColor: AppTheme.danger,
+        ));
+        setState(() => _loading = false);
+      }
       return;
     }
-    setState(() => _loading = true);
+
     final rewarded = await AdService.instance.showRewardedAd();
+    AdService.instance.loadRewardedAd(); // Reload immediately for next use
+    
     if (rewarded) {
       await widget.storage.addCoins(AppConstants.coinsPerAd);
-      widget.onRefresh();
       if (mounted) {
+        // Update local state immediately to show new coin count
+        setState(() {});
+        // Small delay to ensure storage is synced before parent rebuilds
+        await Future.delayed(const Duration(milliseconds: 100));
+        widget.onRefresh();
+        
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('+${AppConstants.coinsPerAd} coins earned! 🪙',
               style: GoogleFonts.nunito()),
           backgroundColor: AppTheme.success,
         ));
       }
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Ad not completed. No coins added.',
+            style: GoogleFonts.nunito()),
+        backgroundColor: AppTheme.danger,
+      ));
     }
+
     if (mounted) setState(() => _loading = false);
   }
 
@@ -610,6 +646,11 @@ class _EarnTabState extends State<_EarnTab> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(children: [
+        // Banner Ad
+        const BannerAdWidget(
+          margin: EdgeInsets.only(bottom: 20),
+        ),
+        
         // Balance
         Container(
           width: double.infinity,
@@ -797,6 +838,11 @@ class _AboutTab extends StatelessWidget {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(children: [
+        // Banner Ad
+        const BannerAdWidget(
+          margin: EdgeInsets.only(bottom: 20),
+        ),
+        
         const Text('🐍', style: TextStyle(fontSize: 64)),
         const SizedBox(height: 8),
         Text(AppConstants.appName,

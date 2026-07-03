@@ -52,3 +52,13 @@ except Exception as e:
 os.makedirs("Assets", exist_ok=True)
 img.save("Assets/icon.png")
 print("Saved Assets/icon.png")
+
+# Generate Windows .ico with multiple sizes
+ico_path = "windows/runner/resources/app_icon.ico"
+ico_img = img.convert("RGBA")
+ico_img.save(
+    ico_path,
+    format="ICO",
+    sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)],
+)
+print(f"Saved {ico_path}")

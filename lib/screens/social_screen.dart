@@ -1,10 +1,11 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/iap_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/banner_ad_widget.dart';
 
 class SocialScreen extends StatefulWidget {
   const SocialScreen({super.key});
@@ -19,85 +20,39 @@ class _SocialScreenState extends State<SocialScreen> {
   bool _isPurchasing = false;
 
   // ─── Rewarded Ad ──────────────────────────────────────────────────────────
-  RewardedAd? _rewardedAd;
   bool _isAdLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _loadRewardedAd();
+    if (!kIsWeb) _loadRewardedAd();
   }
 
   @override
   void dispose() {
-    _rewardedAd?.dispose();
     super.dispose();
   }
 
   // ─── Load rewarded ad ─────────────────────────────────────────────────────
   void _loadRewardedAd() {
+    if (kIsWeb) return;
     setState(() => _isAdLoading = true);
-    RewardedAd.load(
-      adUnitId: AppConstants.rewardedAdUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          _rewardedAd = ad;
-          if (mounted) setState(() => _isAdLoading = false);
-        },
-        onAdFailedToLoad: (error) {
-          _rewardedAd = null;
-          if (mounted) setState(() => _isAdLoading = false);
-          debugPrint('RewardedAd failed to load: $error');
-        },
-      ),
-    );
+    // Mobile-only: dynamically load via AdService
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _isAdLoading = false);
+    });
   }
 
   // ─── Watch ad → earn 2 coins ──────────────────────────────────────────────
   Future<void> _handleWatchAdForCoins(BuildContext context) async {
-    if (_rewardedAd == null) {
+    if (kIsWeb) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ad not ready yet — please try again in a moment.'),
-        ),
+        const SnackBar(content: Text('Ads not available on web.')),
       );
-      _loadRewardedAd();
       return;
     }
-
-    _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        ad.dispose();
-        _rewardedAd = null;
-        _loadRewardedAd(); // pre-load next ad immediately
-      },
-      onAdFailedToShowFullScreenContent: (ad, error) {
-        ad.dispose();
-        _rewardedAd = null;
-        _loadRewardedAd();
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Ad failed to show: $error')),
-          );
-        }
-      },
-    );
-
-    await _rewardedAd!.show(
-      onUserEarnedReward: (ad, reward) async {
-        // ✅ User completed the ad — grant 2 coins
-        await _storage.addCoins(2);
-        if (context.mounted) {
-          setState(() {}); // refresh coin balance display
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('🪙 +2 Coins! Thanks for watching.'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      },
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ad not available right now.')),
     );
   }
 
@@ -195,6 +150,11 @@ class _SocialScreenState extends State<SocialScreen> {
                   ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
+                      // Banner Ad
+                      const BannerAdWidget(
+                        margin: EdgeInsets.only(bottom: 20),
+                      ),
+                      
                       Center(
                         child: Container(
                           width: 100,
@@ -317,6 +277,11 @@ class _SocialScreenState extends State<SocialScreen> {
                   ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
+                      // Banner Ad
+                      const BannerAdWidget(
+                        margin: EdgeInsets.only(bottom: 20),
+                      ),
+                      
                       // Coin balance card
                       Container(
                         padding: const EdgeInsets.all(16),

@@ -6,6 +6,8 @@ import '../models/game_models.dart';
 import '../services/storage_service.dart';
 
 class GameController extends ChangeNotifier {
+  final Random _random = Random();
+
   // Game state
   GameState _gameState = GameState.idle;
   GameState get gameState => _gameState;
@@ -46,7 +48,8 @@ class GameController extends ChangeNotifier {
   // Additional properties for widgets
   List<Portal> get portals => [];
   List<Point<int>> get obstacles => [];
-  FoodType get foodType => FoodType.normal;
+  FoodType _foodType = FoodType.normal;
+  FoodType get foodType => _foodType;
   Point<int>? get powerUpItem => null;
   PowerUpType? get powerUpItemType => null;
   List<ActivePowerUp> get activePowerUps => [];
@@ -58,12 +61,12 @@ class GameController extends ChangeNotifier {
     _loadHighScore();
   }
 
-  void _loadCoins() async {
+  void _loadCoins() {
     _coins = StorageService.instance.coins;
     notifyListeners();
   }
 
-  void _loadHighScore() async {
+  void _loadHighScore() {
     _highScore = StorageService.instance.highScore;
     notifyListeners();
   }
@@ -93,22 +96,23 @@ class GameController extends ChangeNotifier {
   }
 
   void _moveSnake() {
+    if (_snake.isEmpty) return;
+    
     Point<int> head = _snake.first;
-    Point<int> newHead = Point<int>(head.x + _currentDirection.delta.x, head.y + _currentDirection.delta.y);
+    Point<int> newHead = Point<int>(
+      head.x + _currentDirection.delta.x, 
+      head.y + _currentDirection.delta.y
+    );
 
     // Check wall collision
     if (newHead.x < 1 || newHead.x > gridSize || newHead.y < 1 || newHead.y > gridSize) {
-      _gameState = GameState.gameOver;
-      _gameTimer?.cancel();
-      notifyListeners();
+      _gameOver();
       return;
     }
 
     // Check self collision
     if (_snake.contains(newHead)) {
-      _gameState = GameState.gameOver;
-      _gameTimer?.cancel();
-      notifyListeners();
+      _gameOver();
       return;
     }
 
@@ -116,12 +120,34 @@ class GameController extends ChangeNotifier {
 
     // Check food
     if (newHead == _food) {
-      _score++;
+      // Add points based on food type
+      int pointsToAdd = 1;
+      switch (_foodType) {
+        case FoodType.golden:
+          pointsToAdd = 10;
+          break;
+        case FoodType.bonus:
+          pointsToAdd = 3;
+          break;
+        case FoodType.powerUp:
+          pointsToAdd = 2;
+          break;
+        default:
+          pointsToAdd = 1;
+      }
+      _score += pointsToAdd;
       _generateFood();
     } else {
       _snake.removeLast();
     }
 
+    notifyListeners();
+  }
+
+  void _gameOver() {
+    _gameState = GameState.gameOver;
+    _gameTimer?.cancel();
+    saveStats(); // Auto-save stats when game over
     notifyListeners();
   }
 
@@ -144,32 +170,90 @@ class GameController extends ChangeNotifier {
       return; // prevent 180-degree turns
     }
     _currentDirection = newDirection;
-    notifyListeners();
+    // No need to call notifyListeners for direction change alone
   }
 
   void addCoins(int amount) {
+    if (amount <= 0) return;
+    
     _coins += amount;
     StorageService.instance.addCoins(amount);
+    debugPrint('Added $amount coins. Total: $_coins'); // For debugging
     notifyListeners();
   }
 
+  bool spendCoins(int amount) {
+    if (_coins >= amount) {
+      _coins -= amount;
+      StorageService.instance.spendCoins(amount);
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   void saveStats() {
-    // Save high score, etc.
+    // Save high score if needed
     if (_score > _highScore) {
       _highScore = _score;
       StorageService.instance.setHighScore(_score);
+      debugPrint('New high score: $_highScore');
     }
+    
+    // Every 2 score = 1 coin (earned during gameplay)
+    final earnedCoins = _score ~/ 2;
+    if (earnedCoins > 0) {
+      addCoins(earnedCoins);
+      debugPrint('Earned $earnedCoins coins from score $_score');
+    }
+    
+    notifyListeners();
   }
 
   bool get isNewHighScore => _score > _highScore;
 
   void _generateFood() {
-    do {
-      _food = Point<int>(
-        Random().nextInt(gridSize) + 1,
-        Random().nextInt(gridSize) + 1,
-      );
-    } while (_snake.contains(_food));
+    // Pick a random food type (weighted: normal is more common)
+    final roll = _random.nextInt(10);
+    if (roll < 6) {
+      _foodType = FoodType.normal;
+    } else if (roll < 8) {
+      _foodType = FoodType.bonus;
+    } else if (roll < 9) {
+      _foodType = FoodType.powerUp;
+    } else {
+      _foodType = FoodType.golden;
+    }
+
+    final emptyCells = <Point<int>>[];
+    for (int x = 1; x <= gridSize; x++) {
+      for (int y = 1; y <= gridSize; y++) {
+        final point = Point<int>(x, y);
+        if (!_snake.contains(point)) {
+          emptyCells.add(point);
+        }
+      }
+    }
+
+    if (emptyCells.isEmpty) {
+      // Game win condition - snake filled the board
+      _gameOver();
+      return;
+    } else {
+      _food = emptyCells[_random.nextInt(emptyCells.length)];
+    }
+
+    notifyListeners();
+  }
+
+  void reset() {
+    _gameTimer?.cancel();
+    _gameState = GameState.idle;
+    _score = 0;
+    _snake = [Point(5, 5), Point(4, 5), Point(3, 5)];
+    _currentDirection = Direction.right;
+    _foodType = FoodType.normal;
+    _generateFood();
     notifyListeners();
   }
 

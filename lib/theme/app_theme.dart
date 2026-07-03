@@ -73,14 +73,15 @@ class AppConstants {
   static const String github = 'https://github.com/amilabstech';
 
   // Ad Unit IDs
-  // ─── DEVELOPMENT (swap back before publishing) ─────────────────
+  // ─── PRODUCTION MODE (Real AdMob IDs) ───────────────────────────
+  static const String bannerAdUnitId = 'ca-app-pub-9755093615040362/2664844909';
+  static const String rewardedAdUnitId = 'ca-app-pub-9755093615040362/3578094022';
+  static const String interstitialAdUnitId = 'ca-app-pub-9755093615040362/3578094022';
+  
+  // ─── TEST MODE (commented for production) ───────────────────────
   // static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
   // static const String rewardedAdUnitId = 'ca-app-pub-3940256099942544/5224354917';
   // static const String interstitialAdUnitId = 'ca-app-pub-3940256099942544/1033173712';
-  // ─── PRODUCTION ────────────────────────────────────────────────
-  static const String bannerAdUnitId = 'ca-app-pub-9755093615040362/6720694934';
-  static const String rewardedAdUnitId = 'ca-app-pub-9755093615040362/7217622023';
-  static const String interstitialAdUnitId = 'ca-app-pub-9755093615040362/6720694934';
 
   // IAP Product IDs
   static const String iapVipId = 'snake_munchies_vip';
