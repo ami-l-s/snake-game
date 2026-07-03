@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+<<<<<<< HEAD
+=======
+import 'package:startapp_sdk/startapp.dart';
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
 import 'package:url_launcher/url_launcher.dart';
 import '../game/game_controller.dart' as game;
 import '../models/game_models.dart';
@@ -24,7 +28,12 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
+<<<<<<< HEAD
   late game.GameController _controller;
+=======
+  late game.GameController _controller;   // ✅ alias
+  StartAppBannerAd? _bannerAd;
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
   bool _showReviveDialog = false;
   final FocusNode _focusNode = FocusNode();
 
@@ -42,12 +51,16 @@ class _GameScreenState extends State<GameScreen> {
       orElse: () => allSkins.first,
     );
     _controller.setSkin(skin);
+<<<<<<< HEAD
 
     _loadRewardedAd();
   }
 
   void _loadRewardedAd() {
     AdService.instance.loadRewardedAd();
+=======
+    _loadGameBanner();
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
   }
 
   void _onGameStateChanged() {
@@ -84,6 +97,7 @@ class _GameScreenState extends State<GameScreen> {
     ));
   }
 
+<<<<<<< HEAD
   void _showLoadingDialog() {
     showDialog(
       context: context,
@@ -133,12 +147,21 @@ class _GameScreenState extends State<GameScreen> {
     final rewarded = await AdService.instance.showRewardedAd();
     _loadRewardedAd(); // Reload immediately for next use
     _dismissLoadingDialog();
+=======
+  Future<void> _handleWatchAdForCoins() async {
+    Navigator.of(context).pop();
+
+    final rewarded = await AdService.instance.showRewardedAd();
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
 
     if (rewarded) {
       // Add coins and ensure they're saved
       _controller.addCoins(2);
+<<<<<<< HEAD
       
       // Force UI update
+=======
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
       if (mounted) {
         setState(() {});
         
@@ -202,7 +225,34 @@ class _GameScreenState extends State<GameScreen> {
     _controller.startGame();
   }
 
+  void _loadGameBanner() {
+    if (StorageService.instance.isVip) return;
+
+    StartAppSdk().loadBannerAd(
+      StartAppBannerType.BANNER,
+      onAdImpression: () {
+        if (mounted) {
+          _showStatus('Banner ad displayed.', color: AppTheme.secondary);
+        }
+      },
+      onAdClicked: () {
+        if (mounted) {
+          _showStatus('Thanks for checking the banner ad!', color: AppTheme.success);
+        }
+      },
+    ).then((ad) {
+      if (!mounted) {
+        ad.dispose();
+        return;
+      }
+      setState(() => _bannerAd = ad);
+    }).onError((_, __) {
+      Future.delayed(const Duration(seconds: 30), _loadGameBanner);
+    });
+  }
+
   Future<void> _handlePlayPressed() async {
+<<<<<<< HEAD
     _controller.startGame();
   }
 
@@ -222,12 +272,30 @@ class _GameScreenState extends State<GameScreen> {
           _controller.gameState == GameState.paused) {
         _controller.togglePause();
       }
+=======
+    if (!AdService.instance.isRewardedAdReady) {
+      _controller.startGame();
+      return;
     }
+
+    final rewarded = await AdService.instance.showRewardedAd();
+
+    if (rewarded) {
+      _controller.addCoins(2);
+      _showStatus('Ad watched! +2 coins added', color: AppTheme.success);
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
+    }
+
+    if (mounted) _controller.startGame();
   }
 
   @override
   void dispose() {
+<<<<<<< HEAD
     _focusNode.dispose();
+=======
+    _bannerAd?.dispose();
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
     _controller.removeListener(_onGameStateChanged);
     _controller.dispose();
     super.dispose();
@@ -265,6 +333,7 @@ class _GameScreenState extends State<GameScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: GameHUD(controller: _controller),
                   ),
+<<<<<<< HEAD
                   PowerUpBadges(controller: _controller),
                   const SizedBox(height: 4),
                   PowerUpToast(message: _controller.activePowerUpMessage),
@@ -287,6 +356,39 @@ class _GameScreenState extends State<GameScreen> {
                     const _BannerAdSlot(),
                 ],
               ),
+=======
+                ),
+                const SizedBox(height: 12),
+                if (_controller.gameState == GameState.playing ||    // ✅ alias
+                    _controller.gameState == GameState.paused)
+                  DPadControls(controller: _controller),
+                const SizedBox(height: 8),
+                _BottomBar(controller: _controller),
+                if (!StorageService.instance.isVip) ...[
+                  const SizedBox(height: 12),
+                  _bannerAd != null
+                      ? SizedBox(
+                          height: _bannerAd!.height ?? 50,
+                          child: StartAppBanner(_bannerAd!),
+                        )
+                      : Container(
+                          height: 60,
+                          margin: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Loading banner ad...',
+                            style: GoogleFonts.nunito(
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                ],
+              ],
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
             ),
           ),
         ),

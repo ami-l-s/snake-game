@@ -594,6 +594,7 @@ class _EarnTabState extends State<_EarnTab> {
   Future<void> _watchAd() async {
     if (_loading) return;
     setState(() => _loading = true);
+<<<<<<< HEAD
 
     if (!AdService.instance.isRewardedAdReady) {
       AdService.instance.loadRewardedAd();
@@ -612,6 +613,8 @@ class _EarnTabState extends State<_EarnTab> {
       return;
     }
 
+=======
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
     final rewarded = await AdService.instance.showRewardedAd();
     AdService.instance.loadRewardedAd(); // Reload immediately for next use
     
@@ -630,12 +633,23 @@ class _EarnTabState extends State<_EarnTab> {
           backgroundColor: AppTheme.success,
         ));
       }
+<<<<<<< HEAD
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('Ad not completed. No coins added.',
             style: GoogleFonts.nunito()),
         backgroundColor: AppTheme.danger,
       ));
+=======
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Ad not ready, try again in a moment!',
+              style: GoogleFonts.nunito()),
+          backgroundColor: AppTheme.danger,
+        ));
+      }
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
     }
 
     if (mounted) setState(() => _loading = false);

@@ -1,7 +1,11 @@
 name: snake_munchies
 description: Snake Munchies - A cute twist on the classic snake game by Amilabstech
 publish_to: 'none'
+<<<<<<< HEAD
 version: 2.0.0+7
+=======
+version: 1.6.0+6
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -14,7 +18,7 @@ dependencies:
   flame: ^1.17.0
   
   # Ads
-  google_mobile_ads: ^5.1.0
+  startapp_sdk: ^1.0.1
   
   # In-app purchases
   in_app_purchase: ^3.2.0

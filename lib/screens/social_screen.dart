@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/ad_service.dart';
 import '../services/iap_service.dart';
 import '../services/storage_service.dart';
 import '../theme/app_theme.dart';
@@ -19,6 +20,7 @@ class _SocialScreenState extends State<SocialScreen> {
   final _iap = IAPService.instance;
   bool _isPurchasing = false;
 
+<<<<<<< HEAD
   // ─── Rewarded Ad ──────────────────────────────────────────────────────────
   bool _isAdLoading = false;
 
@@ -26,6 +28,11 @@ class _SocialScreenState extends State<SocialScreen> {
   void initState() {
     super.initState();
     if (!kIsWeb) _loadRewardedAd();
+=======
+  @override
+  void initState() {
+    super.initState();
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
   }
 
   @override
@@ -33,6 +40,7 @@ class _SocialScreenState extends State<SocialScreen> {
     super.dispose();
   }
 
+<<<<<<< HEAD
   // ─── Load rewarded ad ─────────────────────────────────────────────────────
   void _loadRewardedAd() {
     if (kIsWeb) return;
@@ -54,6 +62,29 @@ class _SocialScreenState extends State<SocialScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Ad not available right now.')),
     );
+=======
+  // ─── Watch ad → earn 2 coins ──────────────────────────────────────────────
+  Future<void> _handleWatchAdForCoins(BuildContext context) async {
+    final rewarded = await AdService.instance.showRewardedAd();
+    if (rewarded) {
+      await _storage.addCoins(2);
+      if (context.mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🪙 +2 Coins! Thanks for watching.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } else {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ad not available — try again later.')),
+        );
+      }
+    }
+>>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
   }
 
   // ─── Purchase handler ─────────────────────────────────────────────────────
@@ -435,13 +466,12 @@ class _SocialScreenState extends State<SocialScreen> {
                       _SectionLabel('Free Coins'),
                       const SizedBox(height: 10),
                       GestureDetector(
-                        onTap: (_isAdLoading || isPurchasing)
+                        onTap: isPurchasing
                             ? null
                             : () => _handleWatchAdForCoins(context),
                         child: AnimatedOpacity(
                           duration: const Duration(milliseconds: 200),
-                          opacity:
-                              (_isAdLoading || isPurchasing) ? 0.5 : 1.0,
+                          opacity: isPurchasing ? 0.5 : 1.0,
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.symmetric(
@@ -463,17 +493,10 @@ class _SocialScreenState extends State<SocialScreen> {
                                     borderRadius:
                                         BorderRadius.circular(10),
                                   ),
-                                  child: _isAdLoading
-                                      ? const Padding(
-                                          padding: EdgeInsets.all(8),
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.amber),
-                                        )
-                                      : const Icon(
-                                          Icons.play_circle_filled_rounded,
-                                          color: Colors.amber,
-                                          size: 22),
+                                  child: const Icon(
+                                    Icons.play_circle_filled_rounded,
+                                    color: Colors.amber,
+                                    size: 22),
                                 ),
                                 const SizedBox(width: 12),
                                 Column(
@@ -481,9 +504,7 @@ class _SocialScreenState extends State<SocialScreen> {
                                       CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _isAdLoading
-                                          ? 'Loading ad…'
-                                          : 'Watch Ad → +2 Coins',
+                                      'Watch Ad → +2 Coins',
                                       style: GoogleFonts.nunito(
                                           color: AppTheme.textPrimary,
                                           fontSize: 14,
@@ -498,9 +519,8 @@ class _SocialScreenState extends State<SocialScreen> {
                                   ],
                                 ),
                                 const Spacer(),
-                                if (!_isAdLoading)
-                                  Icon(Icons.chevron_right_rounded,
-                                      color: AppTheme.accent, size: 18),
+                                Icon(Icons.chevron_right_rounded,
+                                    color: AppTheme.accent, size: 18),
                               ],
                             ),
                           ),
