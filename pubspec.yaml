@@ -1,51 +1,24 @@
-name: snake_munchies
-description: Snake Munchies - A cute twist on the classic snake game by Amilabstech
-publish_to: 'none'
-<<<<<<< HEAD
-version: 2.0.0+7
-=======
-version: 1.6.0+6
->>>>>>> 770d176355fc7f40e2a9428765319082ba8a47cb
-
+name: nyokas_trail
+description: Nyoka's Trail, a snake game across Kenya's counties.
+publish_to: none
+version: 11.0.0+11
 environment:
-  sdk: '>=3.0.0 <4.0.0'
-
+  sdk: '>=3.3.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
-  
-  # Game engine
-  flame: ^1.17.0
-  
-  # Ads
-  startapp_sdk: ^1.0.1
-  
-  # In-app purchases
-  in_app_purchase: ^3.2.0
-  
-  # Storage
-  shared_preferences: ^2.2.3
-  
-  # UI
-  cupertino_icons: ^1.0.8
-  url_launcher: ^6.3.0
-  flutter_animate: ^4.5.0
-  google_fonts: ^6.2.1
-  audioplayers: ^6.0.0
+  webview_flutter: any
+  webview_flutter_android: any
+  google_mobile_ads: ^9.3.0
+  in_app_purchase: ^3.3.2
+  url_launcher: any
 
 dev_dependencies:
-  flutter_test:
-    sdk: flutter
-  flutter_lints: ^4.0.0
-  flutter_launcher_icons: ^0.14.1
-
-flutter_launcher_icons:
-  android: true
-  ios: false
-  image_path: "Assets/icon.png"
-  min_sdk_android: 21
+  flutter_lints: ^5.0.0
 
 flutter:
   uses-material-design: true
   assets:
-    - Assets/
+    - assets/www/
+    - assets/www/images/
+    - assets/www/video/

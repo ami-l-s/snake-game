@@ -44,7 +44,5 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Keystore secrets — never commit this
-android/key.properties
-*.keystore
-*.jks
+# Widget Preview related
+.widget_preview/

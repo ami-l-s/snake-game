@@ -1,0 +1,78 @@
+═══════════════════════════════════════════════════════════════
+  NYOKA'S TRAIL - COMPLETE IAP PRODUCT IDS REFERENCE
+  Version 10.0.0+10
+═══════════════════════════════════════════════════════════════
+
+COUNTY MAPS (46 products - KSh 150 each - ONE-TIME PURCHASE)
+─────────────────────────────────────────────────────────────
+map_1   - Siaya             map_24  - Murang'a
+map_2   - Homa Bay          map_25  - Nyandarua
+map_3   - Kisii             map_26  - Laikipia
+map_4   - Nyamira           map_27  - Samburu
+map_5   - Migori            map_28  - Nyeri
+map_6   - Busia             map_29  - Kirinyaga
+map_7   - Vihiga            map_30  - Embu
+map_8   - Kakamega          map_31  - Meru
+map_9   - Bungoma           map_32  - Tharaka-Nithi
+map_10  - Kericho           map_33  - Isiolo
+map_11  - Bomet             map_34  - Marsabit
+map_12  - Nandi             map_35  - Machakos
+map_13  - Uasin Gishu       map_36  - Makueni
+map_14  - Trans-Nzoia       map_37  - Kitui
+map_15  - Elgeyo-Marakwet   map_38  - Taita-Taveta
+map_16  - West Pokot        map_39  - Kwale
+map_17  - Turkana           map_40  - Mombasa
+map_18  - Baringo           map_41  - Kilifi
+map_19  - Nakuru            map_42  - Lamu
+map_20  - Narok             map_43  - Tana River
+map_21  - Kajiado           map_44  - Garissa
+map_22  - Nairobi           map_45  - Wajir
+map_23  - Kiambu            map_46  - Mandera
+
+PREMIUM FEATURES (2 products - ONE-TIME PURCHASE)
+─────────────────────────────────────────────────────────────
+remove_ads           - KSh 300 - Remove all ads
+snake_munchies_vip   - KSh 500 - VIP Status
+
+CONSUMABLE PRODUCTS (2 products - CONSUMABLE)
+─────────────────────────────────────────────────────────────
+coins_pack_10        - KSh 50  - 10 Spirit Crystals
+coins_pack_100       - KSh 400 - 100 Spirit Crystals
+
+SNAKE SKINS (3 products - ONE-TIME PURCHASE)
+─────────────────────────────────────────────────────────────
+skin_1               - KSh 100 - Emerald Skin
+skin_2               - KSh 100 - Purple Spirit Skin
+skin_3               - KSh 100 - Golden Skin
+
+═══════════════════════════════════════════════════════════════
+TOTAL: 53 PRODUCTS
+═══════════════════════════════════════════════════════════════
+
+IMPORTANT NOTES:
+1. County #0 (Kisumu) is FREE - no IAP needed
+2. Counties are numbered 1-46 for IAP (map_1 to map_46)
+3. ONLY coins_pack_10 and coins_pack_100 are CONSUMABLE
+4. All other products are ONE-TIME purchases
+5. All prices are in Kenyan Shillings (KSh)
+
+GOOGLE PLAY CONSOLE SETUP:
+1. Go to: Monetize → In-app products
+2. Create each product with EXACT product ID (case-sensitive)
+3. Set correct product type:
+   - Consumable: coins_pack_10, coins_pack_100
+   - One-time: All others
+4. Set prices in KSh as listed
+5. Activate all products
+
+PACKAGE DETAILS:
+Package: com.amilabstech.nyokastrail
+Version: 10.0.0+10
+Billing: 7.1.1
+IAP Plugin: in_app_purchase 3.3.2
+
+For detailed setup instructions, see:
+- QUICK_IAP_SETUP.md
+- IAP_CONFIGURATION.md
+
+═══════════════════════════════════════════════════════════════
